@@ -107,16 +107,27 @@ rm -rf ~/Library/Application\ Support/com.elgato.StreamDeck/Plugins/com.lvcasx.f
 
 The plugin uses a two-component architecture:
 
-```
-┌─────────────────────┐         WebSocket          ┌──────────────────────┐
-│    FineTune.app      │◄──── localhost:17320 ────►│  Stream Deck Plugin  │
-│  (Swift / SwiftUI)   │         (JSON)             │  (Node.js / TS)      │
-│                      │                            │                      │
-│  WebSocketServer     │  state broadcasts ──────►  │  fineTuneClient      │
-│  StreamDeckBridge    │  ◄────── commands          │  AppVolumeDial       │
-│                      │  levels (30fps) ────────►  │  MasterVolumeDial    │
-│                      │                            │  AudioLevelsDial     │
-└─────────────────────┘                            └──────────────────────┘
+```mermaid
+graph LR
+    subgraph FineTune.app
+        WS[WebSocketServer]
+        BR[StreamDeckBridge]
+    end
+
+    subgraph Stream Deck Plugin
+        CL[fineTuneClient]
+        AV[AppVolumeDial]
+        MV[MasterVolumeDial]
+        AL[AudioLevelsDial]
+    end
+
+    WS -- "state broadcasts" --> CL
+    WS -- "levels ~30fps" --> CL
+    CL -- "commands" --> WS
+    CL --> AV & MV & AL
+
+    linkStyle 0,1 stroke:#4CAF50
+    linkStyle 2 stroke:#2196F3
 ```
 
 - **FineTune** runs a WebSocket server on `localhost:17320` using `Network.framework`.
