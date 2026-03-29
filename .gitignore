@@ -1,5 +1,6 @@
 node_modules/
 com.lvcasx.finetune.sdPlugin/bin/
+com.lvcasx.finetune.sdPlugin/logs/
 *.js
 *.js.map
 *.d.ts
