@@ -1,0 +1,148 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8" />
+  <title>FineTune App Selector</title>
+  <style>
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      font-size: 12px;
+      color: #ccc;
+      background: transparent;
+      margin: 0;
+      padding: 0;
+    }
+    .sdpi-wrapper {
+      padding: 0 16px;
+    }
+    .sdpi-item {
+      display: flex;
+      flex-direction: column;
+      margin: 8px 0;
+    }
+    .sdpi-item label {
+      margin-bottom: 4px;
+      font-weight: 600;
+      color: #969696;
+      text-transform: uppercase;
+      font-size: 10px;
+      letter-spacing: 0.5px;
+    }
+    select {
+      width: 100%;
+      padding: 4px 8px;
+      border: 1px solid #3a3a3a;
+      border-radius: 3px;
+      background: #2d2d2d;
+      color: #ccc;
+      font-size: 12px;
+      appearance: auto;
+    }
+    select:focus {
+      outline: none;
+      border-color: #0078d4;
+    }
+    .status {
+      font-size: 11px;
+      color: #666;
+      padding: 4px 0;
+    }
+  </style>
+</head>
+<body>
+  <div class="sdpi-wrapper">
+    <div class="sdpi-item">
+      <label for="app-select">Application</label>
+      <select id="app-select">
+        <option value="">-- Select App --</option>
+      </select>
+    </div>
+    <div class="status" id="status">Waiting for FineTune...</div>
+  </div>
+
+  <script>
+    let websocket = null;
+    let uuid = "";
+    let actionInfo = {};
+    let settings = {};
+
+    function connectElgatoStreamDeckSocket(inPort, inPropertyInspectorUUID, inRegisterEvent, inInfo, inActionInfo) {
+      uuid = inPropertyInspectorUUID;
+      actionInfo = JSON.parse(inActionInfo);
+      settings = actionInfo.payload.settings || {};
+
+      websocket = new WebSocket("ws://127.0.0.1:" + inPort);
+
+      websocket.onopen = function () {
+        websocket.send(JSON.stringify({
+          event: inRegisterEvent,
+          uuid: uuid,
+        }));
+
+        // Request app list from plugin
+        websocket.send(JSON.stringify({
+          event: "sendToPlugin",
+          action: actionInfo.action,
+          context: uuid,
+          payload: { requestAppList: true },
+        }));
+      };
+
+      websocket.onmessage = function (evt) {
+        const data = JSON.parse(evt.data);
+
+        if (data.event === "sendToPropertyInspector") {
+          if (data.payload.appList) {
+            populateAppList(data.payload.appList);
+          }
+        }
+
+        if (data.event === "didReceiveSettings") {
+          settings = data.payload.settings || {};
+          updateSelection();
+        }
+      };
+
+      // Set initial selection
+      updateSelection();
+    }
+
+    function populateAppList(apps) {
+      const select = document.getElementById("app-select");
+      // Keep the default option
+      select.innerHTML = '<option value="">-- Select App --</option>';
+
+      apps.forEach(function (app) {
+        const option = document.createElement("option");
+        option.value = app.bundleId;
+        option.textContent = app.name;
+        select.appendChild(option);
+      });
+
+      updateSelection();
+      document.getElementById("status").textContent =
+        apps.length > 0 ? apps.length + " apps available" : "No apps detected in FineTune";
+    }
+
+    function updateSelection() {
+      const select = document.getElementById("app-select");
+      if (settings.bundleId) {
+        select.value = settings.bundleId;
+      }
+    }
+
+    document.getElementById("app-select").addEventListener("change", function () {
+      const bundleId = this.value;
+      settings.bundleId = bundleId || undefined;
+
+      if (websocket && websocket.readyState === WebSocket.OPEN) {
+        websocket.send(JSON.stringify({
+          event: "setSettings",
+          context: uuid,
+          payload: settings,
+        }));
+      }
+    });
+  </script>
+</body>
+</html>

@@ -1,11 +1,75 @@
 {
   "$schema": "https://schemas.elgato.com/streamdeck/plugins/manifest.json",
-  "Actions": [],
+  "Actions": [
+    {
+      "Icon": "imgs/actions/app-volume",
+      "Name": "App Volume",
+      "Controllers": ["Encoder"],
+      "Encoder": {
+        "layout": "layouts/volume-layout.json",
+        "TriggerDescription": {
+          "Push": "Mute / Unmute",
+          "Rotate": "Adjust Volume",
+          "Touch": "Mute / Unmute",
+          "LongTouch": "Reset Volume"
+        }
+      },
+      "PropertyInspectorPath": "ui/app-selector.html",
+      "States": [
+        {
+          "Image": "imgs/actions/app-volume"
+        }
+      ],
+      "UUID": "com.lvcasx.finetune.app-volume",
+      "Tooltip": "Control per-app volume via FineTune"
+    },
+    {
+      "Icon": "imgs/actions/master-volume",
+      "Name": "Master Volume",
+      "Controllers": ["Encoder"],
+      "Encoder": {
+        "layout": "layouts/volume-layout.json",
+        "TriggerDescription": {
+          "Push": "Mute / Unmute",
+          "Rotate": "Adjust Volume",
+          "Touch": "Mute / Unmute"
+        }
+      },
+      "States": [
+        {
+          "Image": "imgs/actions/master-volume"
+        }
+      ],
+      "UUID": "com.lvcasx.finetune.master-volume",
+      "Tooltip": "Control system master volume"
+    },
+    {
+      "Icon": "imgs/actions/audio-levels",
+      "Name": "Audio Levels",
+      "Controllers": ["Encoder"],
+      "Encoder": {
+        "layout": "layouts/levels-layout.json",
+        "TriggerDescription": {
+          "Push": "Mute / Unmute",
+          "Rotate": "Adjust Volume",
+          "Touch": "Mute / Unmute"
+        }
+      },
+      "PropertyInspectorPath": "ui/app-selector.html",
+      "States": [
+        {
+          "Image": "imgs/actions/audio-levels"
+        }
+      ],
+      "UUID": "com.lvcasx.finetune.audio-levels",
+      "Tooltip": "Real-time audio level meter for an app"
+    }
+  ],
   "Author": "lvcasx",
   "Category": "FineTune",
   "CategoryIcon": "imgs/category-icon",
   "CodePath": "bin/plugin.js",
-  "Description": "Control FineTune audio mixer with Stream Deck+ dials",
+  "Description": "Control FineTune audio mixer with Stream Deck+ dials - per-app volume, master volume, and real-time audio levels.",
   "Icon": "imgs/plugin-icon",
   "Name": "FineTune",
   "Nodejs": {
@@ -23,5 +87,8 @@
     "MinimumVersion": "6.6"
   },
   "UUID": "com.lvcasx.finetune",
-  "Version": "0.1.0.0"
+  "Version": "0.1.0.0",
+  "ApplicationsToMonitor": {
+    "mac": ["com.lvcasx.FineTune"]
+  }
 }
