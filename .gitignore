@@ -1,7 +1,30 @@
+# Dependencies
 node_modules/
+
+# Build output
 com.lvcasx.finetune.sdPlugin/bin/
+
+# Runtime logs
 com.lvcasx.finetune.sdPlugin/logs/
+
+# TypeScript build artifacts
 *.js
 *.js.map
 *.d.ts
+*.tsbuildinfo
 !rollup.config.mjs
+
+# OS artifacts
+.DS_Store
+Thumbs.db
+
+# Editor / IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# Environment
+.env
+.env.*
