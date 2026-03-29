@@ -7,6 +7,7 @@
       "Controllers": ["Encoder"],
       "Encoder": {
         "layout": "layouts/volume-layout.json",
+        "Icon": "imgs/actions/app-volume-encoder",
         "TriggerDescription": {
           "Push": "Mute / Unmute",
           "Rotate": "Adjust Volume",
@@ -29,6 +30,7 @@
       "Controllers": ["Encoder"],
       "Encoder": {
         "layout": "layouts/volume-layout.json",
+        "Icon": "imgs/actions/master-volume-encoder",
         "TriggerDescription": {
           "Push": "Mute / Unmute",
           "Rotate": "Adjust Volume",
@@ -49,6 +51,7 @@
       "Controllers": ["Encoder"],
       "Encoder": {
         "layout": "layouts/levels-layout.json",
+        "Icon": "imgs/actions/audio-levels-encoder",
         "TriggerDescription": {
           "Push": "Mute / Unmute",
           "Rotate": "Adjust Volume",

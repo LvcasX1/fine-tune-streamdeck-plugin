@@ -10,6 +10,7 @@ export interface AppState {
   isMuted: boolean;
   boost: number;
   outputDeviceUID: string | null;
+  isActive: boolean;
 }
 
 export interface DeviceState {

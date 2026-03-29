@@ -13,13 +13,38 @@ import type { JsonValue } from "@elgato/utils";
 import { fineTuneClient } from "../services/finetune-client";
 import type { AppVolumeSettings, StateMessage, AppState } from "../types";
 
+/**
+ * Per-app volume control dial for Stream Deck+.
+ *
+ * Architecture notes (based on Wave Link analysis):
+ * - Settings (bundleId) cached in memory — never read async in update loops
+ * - Feedback dedup uses cheap field comparison, not JSON.stringify
+ * - All setFeedback calls are fire-and-forget (.catch(() => {}))
+ * - Throttling is handled at the client layer (finetune-client.ts)
+ * - Inactive apps show last-known state dimmed; dial rotation persists changes for next launch
+ */
 @action({ UUID: "com.lvcasx.finetune.app-volume" })
 export class AppVolumeDial extends SingletonAction<AppVolumeSettings> {
-  private stateHandler = (state: StateMessage) => this.updateAllInstances(state);
-  private connectHandler = () => this.onConnected();
-  private disconnectHandler = () => this.onDisconnected();
+  private stateHandler = (state: StateMessage) => { this.updateAllInstances(state); };
+  private connectHandler = () => { /* State push will trigger update */ };
+  private disconnectHandler = () => { this.showAllDisconnected(); };
+
+  /** Cached bundleId per action ID — avoids async getSettings() in update loops. */
+  private settingsCache = new Map<string, string | undefined>();
+
+  /** Last known app state per bundleId — survives app going inactive. */
+  private appStateCache = new Map<string, AppState>();
+
+  /** Last feedback values per action ID for cheap dedup. */
+  private lastTitle = new Map<string, string>();
+  private lastValue = new Map<string, string>();
+  private lastIndicator = new Map<string, number>();
+  private lastIcon = new Map<string, string>();
 
   override onWillAppear(ev: WillAppearEvent<AppVolumeSettings>): void {
+    // Cache settings synchronously from the event payload
+    this.settingsCache.set(ev.action.id, ev.payload.settings.bundleId as string | undefined);
+
     if (!fineTuneClient.isConnected) {
       fineTuneClient.connect();
     }
@@ -29,62 +54,84 @@ export class AppVolumeDial extends SingletonAction<AppVolumeSettings> {
     fineTuneClient.on("disconnected", this.disconnectHandler);
 
     if (ev.action.isDial()) {
-      ev.action.setFeedbackLayout("layouts/volume-layout.json");
+      ev.action.setFeedbackLayout("layouts/volume-layout.json").catch(() => {});
     }
 
-    // Show current state if we already have it
     if (fineTuneClient.lastState) {
-      this.updateSingleInstance(ev, fineTuneClient.lastState);
+      this.updateSingleAction(ev.action, fineTuneClient.lastState);
     } else {
-      this.showDisconnected(ev);
+      this.showDisconnected(ev.action);
     }
   }
 
-  override onWillDisappear(_ev: WillDisappearEvent<AppVolumeSettings>): void {
+  override onWillDisappear(ev: WillDisappearEvent<AppVolumeSettings>): void {
+    this.settingsCache.delete(ev.action.id);
+    this.lastTitle.delete(ev.action.id);
+    this.lastValue.delete(ev.action.id);
+    this.lastIndicator.delete(ev.action.id);
+    this.lastIcon.delete(ev.action.id);
     fineTuneClient.off("state", this.stateHandler);
     fineTuneClient.off("connected", this.connectHandler);
     fineTuneClient.off("disconnected", this.disconnectHandler);
   }
 
-  override async onDialRotate(ev: DialRotateEvent<AppVolumeSettings>): Promise<void> {
-    const settings = ev.payload.settings;
-    if (!settings.bundleId || !fineTuneClient.isConnected) return;
+  override onDialRotate(ev: DialRotateEvent<AppVolumeSettings>): void {
+    const bundleId = this.settingsCache.get(ev.action.id);
+    if (!bundleId || !fineTuneClient.isConnected) return;
 
-    const app = this.findApp(settings.bundleId);
+    // Use live app state or cached state (for inactive apps)
+    const app = this.getAppState(bundleId);
     if (!app) return;
 
     const step = 0.02; // 2% per tick
     const newVolume = Math.max(0, Math.min(1, app.volume + ev.payload.ticks * step));
-    fineTuneClient.send({ type: "setVolume", bundleId: settings.bundleId, volume: newVolume });
+    fineTuneClient.send({ type: "setVolume", bundleId, volume: newVolume });
+
+    // Update the cache with new volume for immediate feedback
+    this.appStateCache.set(bundleId, { ...app, volume: newVolume });
+
+    // Optimistic UI update — show the new volume immediately without waiting for server echo
+    if (ev.action.isDial()) {
+      const value = app.isActive
+        ? `${Math.round(newVolume * 100)}%`
+        : `${Math.round(newVolume * 100)}% (Off)`;
+      const indicatorVal = Math.round(newVolume * 100);
+      this.lastValue.set(ev.action.id, value);
+      this.lastIndicator.set(ev.action.id, indicatorVal);
+      ev.action.setFeedback({
+        value,
+        indicator: { value: indicatorVal },
+      }).catch(() => {});
+    }
   }
 
   override onDialDown(ev: DialDownEvent<AppVolumeSettings>): void {
-    const settings = ev.payload.settings;
-    if (!settings.bundleId || !fineTuneClient.isConnected) return;
-    fineTuneClient.send({ type: "toggleMute", bundleId: settings.bundleId });
+    const bundleId = this.settingsCache.get(ev.action.id);
+    if (!bundleId || !fineTuneClient.isConnected) return;
+    fineTuneClient.send({ type: "toggleMute", bundleId });
   }
 
   override onTouchTap(ev: TouchTapEvent<AppVolumeSettings>): void {
-    const settings = ev.payload.settings;
-    if (!settings.bundleId || !fineTuneClient.isConnected) return;
+    const bundleId = this.settingsCache.get(ev.action.id);
+    if (!bundleId || !fineTuneClient.isConnected) return;
 
     if (ev.payload.hold) {
-      // Long touch: reset volume to 100%
-      fineTuneClient.send({ type: "setVolume", bundleId: settings.bundleId, volume: 1.0 });
+      fineTuneClient.send({ type: "setVolume", bundleId, volume: 1.0 });
     } else {
-      // Short touch: toggle mute
-      fineTuneClient.send({ type: "toggleMute", bundleId: settings.bundleId });
+      fineTuneClient.send({ type: "toggleMute", bundleId });
     }
   }
 
   override onDidReceiveSettings(ev: DidReceiveSettingsEvent<AppVolumeSettings>): void {
+    // Update cached settings
+    this.settingsCache.set(ev.action.id, ev.payload.settings.bundleId as string | undefined);
+
     if (fineTuneClient.lastState) {
-      this.updateSingleInstance(ev, fineTuneClient.lastState);
+      this.updateSingleAction(ev.action, fineTuneClient.lastState);
     }
   }
 
   override onSendToPlugin(ev: SendToPluginEvent<JsonValue, AppVolumeSettings>): void {
-    // Property inspector requests the app list
     const payload = ev.payload as Record<string, unknown>;
     if (payload["requestAppList"]) {
       const state = fineTuneClient.lastState;
@@ -93,93 +140,100 @@ export class AppVolumeDial extends SingletonAction<AppVolumeSettings> {
     }
   }
 
-  private findApp(bundleId: string): AppState | undefined {
-    return fineTuneClient.lastState?.apps.find((a) => a.bundleId === bundleId);
+  /** Get app state from current broadcast or cached state. */
+  private getAppState(bundleId: string): AppState | undefined {
+    // Prefer live state from current broadcast
+    const live = fineTuneClient.lastState?.apps.find((a) => a.bundleId === bundleId);
+    if (live) return live;
+    // Fall back to cached state (app went inactive)
+    return this.appStateCache.get(bundleId);
   }
 
-  private async updateAllInstances(state: StateMessage): Promise<void> {
-    for (const act of this.actions) {
-      const settings = await act.getSettings<AppVolumeSettings>();
-      if (!settings.bundleId) continue;
+  /** Synchronous update of all visible action instances. No async calls. */
+  private updateAllInstances(state: StateMessage): void {
+    // Update app state cache for all apps in the broadcast
+    for (const app of state.apps) {
+      this.appStateCache.set(app.bundleId, app);
+    }
 
-      const app = state.apps.find((a) => a.bundleId === settings.bundleId);
-      if (act.isDial()) {
-        if (app) {
-          await act.setFeedback({
-            title: app.name,
-            value: app.isMuted ? "MUTED" : `${Math.round(app.volume * 100)}%`,
-            indicator: { value: app.isMuted ? 0 : Math.round(app.volume * 100) },
-            icon: `data:image/png;base64,${app.icon}`,
-          });
-        } else {
-          await act.setFeedback({
-            title: settings.bundleId,
-            value: "N/A",
-            indicator: { value: 0 },
-          });
-        }
-      }
+    for (const act of this.actions) {
+      this.updateSingleAction(act, state);
     }
   }
 
-  private async updateSingleInstance(
-    ev: WillAppearEvent<AppVolumeSettings> | DidReceiveSettingsEvent<AppVolumeSettings>,
-    state: StateMessage,
-  ): Promise<void> {
-    const settings = await ev.action.getSettings<AppVolumeSettings>();
-    if (!settings.bundleId) {
-      if (ev.action.isDial()) {
-        await ev.action.setFeedback({
-          title: "No App",
-          value: "--",
-          indicator: { value: 0 },
-        });
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  private updateSingleAction(act: any, state: StateMessage): void {
+    if (!act.isDial()) return;
+
+    const bundleId = this.settingsCache.get(act.id);
+    if (!bundleId) {
+      // No app selected — show placeholder only if not already showing it
+      if (this.lastTitle.get(act.id) !== "__no_app__") {
+        this.lastTitle.set(act.id, "__no_app__");
+        act.setFeedback({ title: "No App", value: "--", indicator: { value: 0 } }).catch(() => {});
       }
       return;
     }
 
-    const app = state.apps.find((a: AppState) => a.bundleId === settings.bundleId);
-    if (ev.action.isDial()) {
-      if (app) {
-        await ev.action.setFeedback({
-          title: app.name,
-          value: app.isMuted ? "MUTED" : `${Math.round(app.volume * 100)}%`,
-          indicator: { value: app.isMuted ? 0 : Math.round(app.volume * 100) },
-          icon: `data:image/png;base64,${app.icon}`,
-        });
-      } else {
-        await ev.action.setFeedback({
-          title: "Not Running",
-          value: "--",
-          indicator: { value: 0 },
-        });
+    // Try live state first, then cached state
+    const liveApp = state.apps.find((a) => a.bundleId === bundleId);
+    const app = liveApp ?? this.appStateCache.get(bundleId);
+
+    if (!app) {
+      if (this.lastTitle.get(act.id) !== "__not_running__") {
+        this.lastTitle.set(act.id, "__not_running__");
+        act.setFeedback({ title: "Not Running", value: "--", indicator: { value: 0 } }).catch(() => {});
       }
+      return;
     }
-  }
 
-  private async showDisconnected(ev: WillAppearEvent<AppVolumeSettings>): Promise<void> {
-    if (ev.action.isDial()) {
-      await ev.action.setFeedback({
-        title: "Disconnected",
-        value: "--",
-        indicator: { value: 0 },
-      });
+    // If live app is missing but cached exists, mark as inactive
+    const isActive = liveApp?.isActive ?? false;
+
+    // Cheap field-level dedup — compare individual values, not JSON.stringify
+    const title = app.name;
+    const value = app.isMuted
+      ? "MUTED"
+      : isActive
+        ? `${Math.round(app.volume * 100)}%`
+        : `${Math.round(app.volume * 100)}% (Off)`;
+    const indicatorVal = app.isMuted ? 0 : Math.round(app.volume * 100);
+
+    const titleChanged = this.lastTitle.get(act.id) !== title;
+    const valueChanged = this.lastValue.get(act.id) !== value;
+    const indicatorChanged = this.lastIndicator.get(act.id) !== indicatorVal;
+
+    if (!titleChanged && !valueChanged && !indicatorChanged) return;
+
+    this.lastTitle.set(act.id, title);
+    this.lastValue.set(act.id, value);
+    this.lastIndicator.set(act.id, indicatorVal);
+
+    // Build partial feedback — only include fields that changed (plus icon on first/title change)
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const feedback: any = {};
+    if (titleChanged) {
+      feedback.title = title;
+      feedback.icon = `data:image/png;base64,${app.icon}`;
     }
+    if (valueChanged) feedback.value = value;
+    if (indicatorChanged) feedback.indicator = { value: indicatorVal };
+
+    act.setFeedback(feedback).catch(() => {});
   }
 
-  private async onConnected(): Promise<void> {
-    // State will be pushed automatically after connection
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  private showDisconnected(act: any): void {
+    if (!act.isDial()) return;
+    this.lastTitle.set(act.id, "__disconnected__");
+    this.lastValue.set(act.id, "--");
+    this.lastIndicator.set(act.id, 0);
+    act.setFeedback({ title: "Disconnected", value: "--", indicator: { value: 0 } }).catch(() => {});
   }
 
-  private async onDisconnected(): Promise<void> {
+  private showAllDisconnected(): void {
     for (const act of this.actions) {
-      if (act.isDial()) {
-        await act.setFeedback({
-          title: "Disconnected",
-          value: "--",
-          indicator: { value: 0 },
-        });
-      }
+      this.showDisconnected(act);
     }
   }
 }
