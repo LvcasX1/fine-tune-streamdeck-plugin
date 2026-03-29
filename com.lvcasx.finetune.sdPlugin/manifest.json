@@ -1,0 +1,27 @@
+{
+  "$schema": "https://schemas.elgato.com/streamdeck/plugins/manifest.json",
+  "Actions": [],
+  "Author": "lvcasx",
+  "Category": "FineTune",
+  "CategoryIcon": "imgs/category-icon",
+  "CodePath": "bin/plugin.js",
+  "Description": "Control FineTune audio mixer with Stream Deck+ dials",
+  "Icon": "imgs/plugin-icon",
+  "Name": "FineTune",
+  "Nodejs": {
+    "Version": "20",
+    "Debug": "enabled"
+  },
+  "OS": [
+    {
+      "Platform": "mac",
+      "MinimumVersion": "13"
+    }
+  ],
+  "SDKVersion": 2,
+  "Software": {
+    "MinimumVersion": "6.6"
+  },
+  "UUID": "com.lvcasx.finetune",
+  "Version": "0.1.0.0"
+}
