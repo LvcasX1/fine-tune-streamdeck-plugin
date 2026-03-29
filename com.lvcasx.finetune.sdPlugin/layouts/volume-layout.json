@@ -1,0 +1,33 @@
+{
+  "$schema": "https://schemas.elgato.com/streamdeck/plugins/layout.json",
+  "id": "finetune-volume",
+  "items": [
+    {
+      "key": "title",
+      "type": "text",
+      "rect": [16, 10, 136, 24],
+      "font": { "size": 16, "weight": 600 },
+      "alignment": "left"
+    },
+    {
+      "key": "icon",
+      "type": "pixmap",
+      "rect": [16, 40, 32, 32]
+    },
+    {
+      "key": "value",
+      "type": "text",
+      "rect": [56, 40, 128, 28],
+      "font": { "size": 22, "weight": 600 },
+      "alignment": "right"
+    },
+    {
+      "key": "indicator",
+      "type": "bar",
+      "rect": [56, 74, 128, 14],
+      "value": 0,
+      "subtype": 4,
+      "border_w": 0
+    }
+  ]
+}
