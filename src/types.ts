@@ -1,3 +1,5 @@
+import type { JsonValue } from "@elgato/utils";
+
 // Types matching the FineTune WebSocket protocol
 
 export interface AppState {
@@ -74,8 +76,10 @@ export type ClientCommand =
 // Action settings
 export interface AppVolumeSettings {
   bundleId?: string;
+  [key: string]: JsonValue;
 }
 
 export interface AudioLevelsSettings {
   bundleId?: string;
+  [key: string]: JsonValue;
 }
