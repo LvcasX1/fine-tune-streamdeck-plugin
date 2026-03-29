@@ -202,7 +202,7 @@ Before packaging, validate the plugin structure:
 streamdeck validate com.lvcasx.finetune.sdPlugin
 ```
 
-## Packaging & Distribution
+## Packaging
 
 ### Building a `.streamDeckPlugin` Package
 
@@ -213,33 +213,9 @@ streamdeck pack com.lvcasx.finetune.sdPlugin -o dist/
 
 This creates `dist/com.lvcasx.finetune.streamDeckPlugin` which can be distributed directly — double-clicking it installs the plugin.
 
-### Publishing to the Elgato Marketplace
+### Releases
 
-To publish on the [Elgato Marketplace](https://marketplace.elgato.com):
-
-1. **Register as a Maker** at [maker.elgato.com](https://maker.elgato.com) and sign the Maker Agreement.
-
-2. **Prepare listing assets:**
-
-   | Asset | Size | Format |
-   |-------|------|--------|
-   | App icon | 288x288 px | PNG |
-   | Thumbnail | 1920x960 px | PNG |
-   | Gallery images (3+ required) | 1920x960 px | PNG |
-   | Description | 250–1,500 chars | Text |
-
-3. **Validate and package:**
-
-   ```bash
-   streamdeck validate com.lvcasx.finetune.sdPlugin
-   streamdeck pack com.lvcasx.finetune.sdPlugin -o dist/
-   ```
-
-4. **Submit** via [Maker Console](https://maker.elgato.com): Create product > Upload `.streamDeckPlugin` > Fill details > Submit.
-
-5. **Review** takes 4–10 business days. Communication via `maker@elgato.com`.
-
-See the [Elgato distribution docs](https://docs.elgato.com/streamdeck/sdk/introduction/distribution) and [plugin guidelines](https://docs.elgato.com/guidelines/stream-deck/plugins) for full requirements.
+Pushing a version tag (e.g. `v0.1.0`) triggers a GitHub Actions workflow that builds, packages, and attaches the `.streamDeckPlugin` file to the GitHub Release.
 
 ## License
 
